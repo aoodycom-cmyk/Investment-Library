@@ -25,6 +25,15 @@ import {
   marginToFairValue,
   upsideToBullish
 } from "./lib/calculations";
+import {
+  buildInvestmentLibraryFullPrompt,
+  buildInvestmentLibraryMissingPrompt,
+  buildInvestmentLibraryNewEarningsPrompt,
+  buildInvestmentLibraryQuarterPrompt,
+  externalAnalysisPreview,
+  importInvestmentLibraryExternalAnalysis,
+  importInvestmentLibrarySupplement
+} from "./lib/externalAnalysisAdapter";
 import { exportToCsv, exportToExcel, exportToPdf } from "./lib/exporters";
 import { fetchLatestMarketPrice } from "./lib/marketData";
 import { localStockRepository } from "./lib/storage";
@@ -313,6 +322,73 @@ export function App() {
     setStocks((current) => current.filter((stock) => stock.id !== id));
     if (selectedId === id) setSelectedId(stocks.find((stock) => stock.id !== id)?.id ?? "");
   };
+
+  const saveExternalStock = useCallback((stock: Stock) => {
+    setStocks((current) => current.map((item) => (item.id === stock.id ? stock : item)));
+    setSelectedId(stock.id);
+  }, []);
+
+  const copyExternalPrompt = useCallback(async (kind: "full" | "missing" | "new_earnings" | "quarter") => {
+    if (!selectedStock) return;
+    try {
+      let promptText = "";
+      if (kind === "full") promptText = buildInvestmentLibraryFullPrompt(selectedStock);
+      if (kind === "missing") promptText = buildInvestmentLibraryMissingPrompt(selectedStock);
+      if (kind === "new_earnings") promptText = buildInvestmentLibraryNewEarningsPrompt(selectedStock);
+      if (kind === "quarter") {
+        const quarter = Number(window.prompt("Quarter number: 1, 2, 3, or 4", "1"));
+        const year = Number(window.prompt("Year", String(new Date().getFullYear())));
+        if (![1, 2, 3, 4].includes(quarter) || !Number.isInteger(year)) throw new Error("Use Q1/Q2/Q3/Q4 and a valid year.");
+        const earningsText = window.prompt("Optional earnings text or link", "") || "";
+        promptText = buildInvestmentLibraryQuarterPrompt(selectedStock, { quarter, year, earningsText });
+      }
+      await copyText(promptText);
+      window.alert("Prompt copied. Paste it into ChatGPT, then copy the JSON response back to your clipboard.");
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not build prompt.");
+    }
+  }, [selectedStock]);
+
+  const importExternalJson = useCallback(async (kind: "full" | "new_earnings" | "quarterly_lite" | "supplement") => {
+    if (!selectedStock) return;
+    try {
+      const raw = await readClipboardOrPrompt("Paste ChatGPT JSON");
+      if (!raw) return;
+      const result =
+        kind === "supplement"
+          ? await importInvestmentLibrarySupplement(selectedStock, raw)
+          : await importInvestmentLibraryExternalAnalysis(selectedStock, raw, { kind });
+      if (!window.confirm(externalAnalysisPreview(result))) return;
+      saveExternalStock(result.stock);
+      window.alert("External ChatGPT analysis saved to this stock history.");
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Could not import external analysis.");
+    }
+  }, [saveExternalStock, selectedStock]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const modifier = event.metaKey || event.ctrlKey;
+      if (!modifier || !event.shiftKey || !selectedStock) return;
+      const key = event.key.toLowerCase();
+      const actions: Record<string, () => void> = {
+        f: () => void copyExternalPrompt("full"),
+        m: () => void copyExternalPrompt("missing"),
+        n: () => void copyExternalPrompt("new_earnings"),
+        q: () => void copyExternalPrompt("quarter"),
+        i: () => void importExternalJson("full"),
+        e: () => void importExternalJson("new_earnings"),
+        l: () => void importExternalJson("quarterly_lite"),
+        s: () => void importExternalJson("supplement")
+      };
+      const action = actions[key];
+      if (!action) return;
+      event.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [copyExternalPrompt, importExternalJson, selectedStock]);
 
   return (
     <main className="min-h-screen bg-[#070b12] text-slate-100">
@@ -1092,6 +1168,24 @@ function isPriceStale(priceUpdatedAt: string) {
   const updatedAt = new Date(priceUpdatedAt).getTime();
   if (!Number.isFinite(updatedAt)) return true;
   return Date.now() - updatedAt > 12 * 60 * 60 * 1000;
+}
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    window.prompt("Copy this prompt manually", text);
+  }
+}
+
+async function readClipboardOrPrompt(label: string) {
+  try {
+    const value = await navigator.clipboard.readText();
+    if (value.trim()) return value;
+  } catch {
+    // Fall through to manual paste.
+  }
+  return window.prompt(label, "") || "";
 }
 
 function formatPriceUpdated(priceUpdatedAt: string) {

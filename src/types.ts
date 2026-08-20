@@ -21,6 +21,20 @@ export interface JournalEntry {
   reason: string;
 }
 
+export interface ExternalAnalysisAuditEntry {
+  id: string;
+  date: string;
+  action: string;
+  summary: string;
+}
+
+export interface ExternalAnalysisState {
+  reports: unknown[];
+  historicalRequirementSets: Record<string, unknown[]>;
+  auditTrail: ExternalAnalysisAuditEntry[];
+  latestReportId?: string | null;
+}
+
 export interface Stock {
   id: string;
   ticker: string;
@@ -57,6 +71,7 @@ export interface Stock {
   aiTrends: string;
   industryNews: string;
   journal: JournalEntry[];
+  externalAnalysis?: ExternalAnalysisState;
   lastUpdated: string;
 }
 
