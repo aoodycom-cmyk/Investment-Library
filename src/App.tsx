@@ -4,9 +4,13 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
+  ClipboardPaste,
+  Copy,
   Download,
+  FileJson,
   FileSpreadsheet,
   LineChart,
+  LoaderCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -84,6 +88,10 @@ const emptyStock = (): Stock => ({
     capitalAllocation: 80
   },
   thesis: "",
+  businessSummary: "",
+  businessModel: "",
+  companyActivities: "",
+  companyCustomers: "",
   whyItCanWin: "",
   competitiveAdvantage: "",
   growthDrivers: "",
@@ -137,7 +145,7 @@ export function App() {
           (filters.owned === "All" ||
             (filters.owned === "Owned" && stock.owned) ||
             (filters.owned === "Not Owned" && !stock.owned)) &&
-          (filters.decision === "All" || computeDecision(stock) === filters.decision) &&
+          (filters.decision === "All" || decisionForStock(stock) === filters.decision) &&
           (filters.risk === "All" || stock.risk === filters.risk) &&
           (filters.conviction === "All" || stock.conviction === filters.conviction) &&
           (filters.sector === "All" || stock.sector === filters.sector) &&
@@ -185,7 +193,7 @@ export function App() {
       {
         label: "Buy Candidates",
         labelAr: "فرص شراء",
-        value: stocks.filter((stock) => ["Strong Buy", "Buy"].includes(computeDecision(stock))).length,
+        value: stocks.filter((stock) => ["Strong Buy", "Buy"].includes(decisionForStock(stock))).length,
         detail: "Action list",
         detailAr: "قائمة القرار",
         icon: Sparkles
@@ -254,7 +262,7 @@ export function App() {
                   ...stock,
                   lastPrice: Number(update.price.toFixed(2)),
                   priceUpdatedAt: update.asOf,
-                  decision: computeDecision({ ...stock, lastPrice: update.price })
+                  decision: decisionForStock({ ...stock, lastPrice: update.price })
                 }
               : stock;
           })
@@ -303,7 +311,7 @@ export function App() {
       companyName: stock.companyName.trim(),
       sector: stock.sector.trim() || "Unclassified",
       industry: stock.industry.trim() || "Unclassified",
-      decision: computeDecision(stock),
+      decision: decisionForStock(stock),
       journal,
       lastUpdated: now
     };
@@ -414,7 +422,12 @@ export function App() {
                 <RefreshCw className={isRefreshingPrices ? "animate-spin" : ""} size={18} />
                 <span className="hidden sm:inline">Update Prices</span>
               </button>
-              <button className="primary-button" onClick={() => setEditingStock(emptyStock())}>
+              <button
+                aria-label="إضافة سهم"
+                className="primary-button"
+                onClick={() => setEditingStock(emptyStock())}
+                title="Add Stock"
+              >
                 <Plus size={19} />
                 <span className="hidden sm:inline">Add Stock</span>
               </button>
@@ -588,7 +601,7 @@ function StockCard({ stock, active, onSelect }: { stock: Stock; active: boolean;
       <p className="mt-3 text-xs text-slate-500">Price updated {formatPriceUpdated(stock.priceUpdatedAt)}</p>
       <div className="mt-4 flex flex-wrap gap-2">
         <DecisionBadge margin={margin} />
-        <Badge className={decisionClass(computeDecision(stock))}>{computeDecision(stock)}</Badge>
+        <Badge className={decisionClass(decisionForStock(stock))}>{decisionForStock(stock)}</Badge>
         <Badge className={riskClass(stock.risk)}>{stock.risk} Risk</Badge>
         <Badge className={convictionClass(stock.conviction)}>{stock.conviction} Conviction</Badge>
       </div>
@@ -641,7 +654,7 @@ function DesktopTable({
                   <td className="px-4 py-4 font-mono">{formatCurrency(stock.neutralPrice)}</td>
                   <td className="px-4 py-4 font-mono">{formatCurrency(stock.bullishPrice)}</td>
                   <td className="px-4 py-4 font-mono text-cyan-300">{formatPercent(upsideToBullish(stock))}</td>
-                  <td className="px-4 py-4"><Badge className={decisionClass(computeDecision(stock))}>{computeDecision(stock)}</Badge></td>
+                  <td className="px-4 py-4"><Badge className={decisionClass(decisionForStock(stock))}>{decisionForStock(stock)}</Badge></td>
                   <td className="px-4 py-4"><Badge className={convictionClass(stock.conviction)}>{stock.conviction}</Badge></td>
                   <td className="px-4 py-4"><Badge className={riskClass(stock.risk)}>{stock.risk}</Badge></td>
                   <td className="px-4 py-4 text-slate-400">{formatDate(stock.lastUpdated)}</td>
@@ -661,6 +674,7 @@ function StockDetail({ stock, onEdit, onDelete }: { stock: Stock; onEdit: () => 
   const overall = Math.round(
     Object.values(stock.scores).reduce((sum, score) => sum + score, 0) / Object.values(stock.scores).length
   );
+  const hasCompanyProfile = [stock.businessSummary, stock.businessModel, stock.companyActivities, stock.companyCustomers].some(Boolean);
 
   return (
     <article className="space-y-4">
@@ -683,7 +697,7 @@ function StockDetail({ stock, onEdit, onDelete }: { stock: Stock; onEdit: () => 
         </div>
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <Badge className={decisionClass(computeDecision(stock))}>{computeDecision(stock)}</Badge>
+          <Badge className={decisionClass(decisionForStock(stock))}>{decisionForStock(stock)}</Badge>
           <Badge className={convictionClass(stock.conviction)}>{stock.conviction} Conviction</Badge>
           <Badge className={riskClass(stock.risk)}>{stock.risk} Risk</Badge>
         </div>
@@ -728,6 +742,15 @@ function StockDetail({ stock, onEdit, onDelete }: { stock: Stock; onEdit: () => 
           {scoreLabels.map(([key, label]) => <ScoreBar key={key} label={label} value={stock.scores[key]} />)}
         </div>
       </section>
+
+      {hasCompanyProfile ? (
+        <section className="grid gap-4 lg:grid-cols-2">
+          <MemoSection title="فكرة الشركة / Company Overview" body={stock.businessSummary || ""} />
+          <MemoSection title="نموذج العمل / Business Model" body={stock.businessModel || ""} />
+          <MemoSection title="أنشطة الشركة / Activities" body={stock.companyActivities || ""} />
+          <MemoSection title="العملاء / Customers" body={stock.companyCustomers || ""} />
+        </section>
+      ) : null}
 
       <section className="grid gap-4 lg:grid-cols-2">
         <MemoSection title="Investment Thesis" body={stock.thesis} />
@@ -774,11 +797,82 @@ function StockDetail({ stock, onEdit, onDelete }: { stock: Stock; onEdit: () => 
   );
 }
 
+type ImportFeedback = {
+  tone: "success" | "error" | "info";
+  title: string;
+  details: string[];
+};
+
 function StockForm({ stock, onCancel, onSave }: { stock: Stock; onCancel: () => void; onSave: (stock: Stock) => void }) {
   const [draft, setDraft] = useState(stock);
+  const [analysisJson, setAnalysisJson] = useState("");
+  const [isImporting, setIsImporting] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<ImportFeedback | null>(null);
   const setField = <K extends keyof Stock>(key: K, value: Stock[K]) => setDraft((current) => ({ ...current, [key]: value }));
   const setScore = (key: keyof Stock["scores"], value: number) =>
     setDraft((current) => ({ ...current, scores: { ...current.scores, [key]: value } }));
+
+  const copyAnalysisPrompt = async () => {
+    try {
+      const promptText = buildInvestmentLibraryFullPrompt(draft);
+      await copyText(promptText);
+      setImportFeedback({
+        tone: "info",
+        title: "تم نسخ برومبت التحليل مع قالب JSON",
+        details: [
+          draft.ticker.trim() ? `التحليل مخصص للرمز ${draft.ticker.trim().toUpperCase()}.` : "سيطلب البرومبت من ChatGPT تحديد رمز السهم من الشركة.",
+          "الصقه في ChatGPT، ثم الصق JSON الناتج في المربع أدناه."
+        ]
+      });
+    } catch (error) {
+      setImportFeedback({ tone: "error", title: "تعذر نسخ البرومبت", details: [errorMessage(error)] });
+    }
+  };
+
+  const pasteJsonFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) throw new Error("الحافظة فارغة. الصق JSON يدويًا داخل المربع.");
+      setAnalysisJson(text);
+      setImportFeedback({ tone: "info", title: "تم لصق محتوى الحافظة", details: ["اضغط الآن على تعبئة الحقول من JSON."] });
+    } catch (error) {
+      setImportFeedback({ tone: "error", title: "تعذر اللصق التلقائي", details: [errorMessage(error), "يمكنك اللصق يدويًا داخل المربع."] });
+    }
+  };
+
+  const fillFieldsFromAnalysis = async () => {
+    if (!analysisJson.trim()) {
+      setImportFeedback({ tone: "error", title: "لم يتم لصق JSON", details: ["الصق نتيجة ChatGPT أولًا ثم أعد المحاولة."] });
+      return;
+    }
+    setIsImporting(true);
+    setImportFeedback(null);
+    try {
+      const result = await importInvestmentLibraryExternalAnalysis(draft, analysisJson, { kind: "full" });
+      setDraft(result.stock);
+      const report = result.report;
+      const warnings = result.validation.warnings?.length || 0;
+      setImportFeedback({
+        tone: "success",
+        title: `تمت تعبئة حقول ${result.stock.ticker || "السهم"} بنجاح`,
+        details: [
+          `${result.stock.companyName || "اسم الشركة"} — ${mappedFieldCount(result.stock)} حقلًا منظمًا جاهزًا للمراجعة.`,
+          `Quality ${formatScore(report.scores?.quality)} · Growth ${formatScore(report.scores?.growth)} · Risk ${result.stock.risk}`,
+          `Bear ${formatImportedMoney(report.fairValueSummary?.fairValueLow)} · Base ${formatImportedMoney(report.fairValueSummary?.fairValueBase)} · Bull ${formatImportedMoney(report.fairValueSummary?.fairValueHigh)}`,
+          warnings ? `${warnings} تنبيه تحقق غير مانع للحفظ.` : "لم تظهر تنبيهات تحقق. راجع الحقول ثم اضغط حفظ السهم."
+        ]
+      });
+    } catch (error) {
+      const details = errorMessage(error).split("\n").filter(Boolean);
+      setImportFeedback({
+        tone: "error",
+        title: "تعذر قراءة التحليل أو تعبئة الحقول",
+        details: details.length ? details : ["تأكد أن رد ChatGPT يحتوي على JSON كاملًا وصالحًا."]
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -787,101 +881,186 @@ function StockForm({ stock, onCancel, onSave }: { stock: Stock; onCancel: () => 
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <form className="modal-panel max-h-[94vh] w-full max-w-5xl overflow-y-auto" onSubmit={submit}>
+      <form className="modal-panel max-h-[96vh] w-full max-w-5xl overflow-y-auto" onSubmit={submit}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#0d1422]/95 p-5 backdrop-blur">
-          <div>
-            <h2 className="text-lg font-semibold text-white">{stock.ticker ? `Edit ${stock.ticker}` : "Add Stock"}</h2>
-            <p className="text-sm text-slate-500">Autosaves to your local research library.</p>
+          <div dir="rtl">
+            <h2 className="text-lg font-semibold text-white">{stock.ticker ? `تعديل ${stock.ticker}` : "إضافة سهم"}</h2>
+            <p className="text-sm text-slate-500">استورد تحليل ChatGPT أو راجع الحقول يدويًا قبل الحفظ.</p>
           </div>
-          <button className="square-button" type="button" onClick={onCancel} title="Close"><X size={18} /></button>
+          <button className="square-button" type="button" onClick={onCancel} title="إغلاق"><X size={18} /></button>
         </div>
 
-        <div className="grid gap-4 p-5 md:grid-cols-2 lg:grid-cols-4">
-          <Field label="Ticker"><input required value={draft.ticker} onChange={(event) => setField("ticker", event.target.value)} /></Field>
-          <Field label="Company"><input required value={draft.companyName} onChange={(event) => setField("companyName", event.target.value)} /></Field>
-          <Field label="Sector"><input value={draft.sector} onChange={(event) => setField("sector", event.target.value)} /></Field>
-          <Field label="Industry"><input value={draft.industry} onChange={(event) => setField("industry", event.target.value)} /></Field>
-          <Field label="Owned">
-            <select value={draft.owned ? "Yes" : "No"} onChange={(event) => setField("owned", event.target.value === "Yes")}>
-              <option>Yes</option><option>No</option>
-            </select>
-          </Field>
-          <Field label="Source">
-            <select value={draft.valuationSource} onChange={(event) => setField("valuationSource", event.target.value as ValuationSource)}>
-              {valuationSources.map((option) => <option key={option}>{option}</option>)}
-            </select>
-          </Field>
-          <Field label="Auto Decision">
-            <div className="readonly-decision">
-              <Badge className={decisionClass(computeDecision(draft))}>{computeDecision(draft)}</Badge>
-              <span>Calculated from current price vs fair value</span>
+        <div className="space-y-5 p-4 sm:p-5">
+          <section className="chatgpt-import-panel" dir="rtl">
+            <div className="chatgpt-import-heading">
+              <span className="chatgpt-import-icon" aria-hidden="true"><FileJson size={21} /></span>
+              <div>
+                <h3>استيراد تحليل ChatGPT</h3>
+                <p>ينسخ التطبيق البرومبت مع قالب JSON، ثم يوزع النتيجة تلقائيًا على الحقول الصحيحة.</p>
+              </div>
+              <span className="local-json-badge">محلي · بدون API</span>
             </div>
-          </Field>
-          <Field label="Morningstar rating">
-            <input min="1" max="5" type="number" value={draft.starRating} onChange={(event) => setField("starRating", Number(event.target.value))} />
-          </Field>
-          {[
-            ["Current price", "lastPrice"],
-            ["Morningstar fair value", "morningstarFairValue"],
-            ["Conservative / متحفظ", "bearPrice"],
-            ["Optimistic / متفائل", "neutralPrice"],
-            ["Very Optimistic / متفائل جداً", "bullishPrice"]
-          ].map(([label, key]) => (
-            <Field label={label} key={key}>
-              <input min="0" step="0.01" type="number" value={draft[key as keyof Stock] as number} onChange={(event) => setField(key as keyof Stock, Number(event.target.value) as never)} />
-            </Field>
-          ))}
-          <Field label="Conviction">
-            <select value={draft.conviction} onChange={(event) => setField("conviction", event.target.value as Conviction)}>
-              {convictions.map((option) => <option key={option}>{option}</option>)}
-            </select>
-          </Field>
-          <Field label="Risk">
-            <select value={draft.risk} onChange={(event) => setField("risk", event.target.value as Risk)}>
-              {risks.map((option) => <option key={option}>{option}</option>)}
-            </select>
-          </Field>
+
+            <ol className="chatgpt-import-steps">
+              <li><span>1</span> انسخ البرومبت وأرسله إلى ChatGPT.</li>
+              <li><span>2</span> انسخ JSON النهائي من ChatGPT.</li>
+              <li><span>3</span> الصقه هنا واضغط تعبئة الحقول.</li>
+            </ol>
+
+            <div className="chatgpt-import-actions">
+              <button className="primary-button" type="button" onClick={() => void copyAnalysisPrompt()}>
+                <Copy size={18} /> نسخ برومبت التحليل + JSON
+              </button>
+              <button className="secondary-button" type="button" onClick={() => void pasteJsonFromClipboard()}>
+                <ClipboardPaste size={18} /> لصق من الحافظة
+              </button>
+            </div>
+
+            <textarea
+              className="analysis-json-input"
+              dir="ltr"
+              rows={8}
+              value={analysisJson}
+              onChange={(event) => setAnalysisJson(event.target.value)}
+              placeholder={'ألصق JSON الذي أعاده ChatGPT هنا...\n{ "schemaVersion": "fair-value-analysis/v2", ... }'}
+              spellCheck={false}
+            />
+
+            <button className="analysis-fill-button" type="button" disabled={isImporting || !analysisJson.trim()} onClick={() => void fillFieldsFromAnalysis()}>
+              {isImporting ? <LoaderCircle className="animate-spin" size={18} /> : <FileJson size={18} />}
+              {isImporting ? "جارٍ قراءة التحليل..." : "تعبئة الحقول من JSON"}
+            </button>
+
+            {importFeedback ? (
+              <div className={`import-feedback ${importFeedback.tone}`} role={importFeedback.tone === "error" ? "alert" : "status"}>
+                <strong>{importFeedback.title}</strong>
+                <ul>{importFeedback.details.map((detail, index) => <li key={`${detail}-${index}`}>{detail}</li>)}</ul>
+              </div>
+            ) : null}
+          </section>
+
+          <FormSection title="بيانات الشركة" description="يتم تعبئتها من company وCompany Profile في تحليل ChatGPT.">
+            <div className="form-fields-grid four-columns">
+              <Field label="رمز السهم / Ticker"><input required dir="ltr" value={draft.ticker} onChange={(event) => setField("ticker", event.target.value)} /></Field>
+              <Field label="اسم الشركة"><input required value={draft.companyName} onChange={(event) => setField("companyName", event.target.value)} /></Field>
+              <Field label="القطاع / Sector"><input value={draft.sector} onChange={(event) => setField("sector", event.target.value)} /></Field>
+              <Field label="الصناعة / Industry"><input value={draft.industry} onChange={(event) => setField("industry", event.target.value)} /></Field>
+              <Field label="هل تملك السهم؟">
+                <select value={draft.owned ? "Yes" : "No"} onChange={(event) => setField("owned", event.target.value === "Yes")}>
+                  <option value="Yes">نعم</option><option value="No">لا</option>
+                </select>
+              </Field>
+            </div>
+          </FormSection>
+
+          <FormSection title="التقييم والقرار" description="Fair Value والقرار المستوردان من ChatGPT يبقيان قابلين للمراجعة قبل الحفظ.">
+            <div className="form-fields-grid four-columns">
+              <Field label="مصدر التقييم">
+                <select value={draft.valuationSource} onChange={(event) => setField("valuationSource", event.target.value as ValuationSource)}>
+                  {valuationSources.map((option) => <option key={option}>{option}</option>)}
+                </select>
+              </Field>
+              <Field label={draft.externalAnalysis?.latestReportId ? "قرار ChatGPT" : "القرار التلقائي"}>
+                <div className="readonly-decision">
+                  <Badge className={decisionClass(decisionForStock(draft))}>{decisionForStock(draft)}</Badge>
+                  <span>{draft.externalAnalysis?.latestReportId ? "محفوظ من التحليل المستورد" : "محسوب من السعر والقيمة"}</span>
+                </div>
+              </Field>
+              <Field label="Morningstar rating">
+                <input min="1" max="5" type="number" value={draft.starRating} onChange={(event) => setField("starRating", Number(event.target.value))} />
+              </Field>
+              {[
+                ["السعر الحالي / Current", "lastPrice"],
+                ["القيمة العادلة / Fair Value", "morningstarFairValue"],
+                ["Bear / متحفظ", "bearPrice"],
+                ["Base / أساسي", "neutralPrice"],
+                ["Bull / متفائل", "bullishPrice"]
+              ].map(([label, key]) => (
+                <Field label={label} key={key}>
+                  <input dir="ltr" min="0" step="0.01" type="number" value={draft[key as keyof Stock] as number} onChange={(event) => setField(key as keyof Stock, Number(event.target.value) as never)} />
+                </Field>
+              ))}
+              <Field label="درجة الثقة / Conviction">
+                <select value={draft.conviction} onChange={(event) => setField("conviction", event.target.value as Conviction)}>
+                  {convictions.map((option) => <option key={option}>{option}</option>)}
+                </select>
+              </Field>
+              <Field label="المخاطر / Risk">
+                <select value={draft.risk} onChange={(event) => setField("risk", event.target.value as Risk)}>
+                  {risks.map((option) => <option key={option}>{option}</option>)}
+                </select>
+              </Field>
+            </div>
+          </FormSection>
+
+          <FormSection title="الدرجات الاستثمارية" description="تتحول درجات ChatGPT من 0–10 إلى مؤشرات 0–100 داخل المكتبة.">
+            <div className="form-fields-grid two-columns">
+              {scoreLabels.map(([key, label]) => (
+                <Field label={label} key={key}>
+                  <div className="score-input-row">
+                    <input min="0" max="100" type="range" value={draft.scores[key]} onChange={(event) => setScore(key, Number(event.target.value))} />
+                    <strong>{draft.scores[key]}</strong>
+                  </div>
+                </Field>
+              ))}
+            </div>
+          </FormSection>
+
+          <FormSection title="ملف الشركة" description="فكرة الشركة ونموذج العمل والأنشطة والعملاء من companyProfile.">
+            <div className="form-fields-grid two-columns">
+              <Field label="فكرة الشركة"><textarea rows={4} value={draft.businessSummary || ""} onChange={(event) => setField("businessSummary", event.target.value)} /></Field>
+              <Field label="نموذج العمل"><textarea rows={4} value={draft.businessModel || ""} onChange={(event) => setField("businessModel", event.target.value)} /></Field>
+              <Field label="أنشطة الشركة"><textarea rows={5} value={draft.companyActivities || ""} onChange={(event) => setField("companyActivities", event.target.value)} /></Field>
+              <Field label="العملاء"><textarea rows={5} value={draft.companyCustomers || ""} onChange={(event) => setField("companyCustomers", event.target.value)} /></Field>
+            </div>
+          </FormSection>
+
+          <FormSection title="الفرضية الاستثمارية" description="النصوص التحليلية موزعة حسب معناها ويمكن تعديلها قبل الحفظ.">
+            <div className="form-fields-grid two-columns">
+              {[
+                ["Investment Thesis / فرضية الاستثمار", "thesis"],
+                ["Why It Can Win / لماذا قد تنجح", "whyItCanWin"],
+                ["Competitive Advantage / الميزة التنافسية", "competitiveAdvantage"],
+                ["Growth Drivers / محركات النمو", "growthDrivers"],
+                ["Key Risks / المخاطر الرئيسية", "keyRisks"],
+                ["Bear Case / السيناريو المتحفظ", "bearCase"],
+                ["Bull Case / السيناريو المتفائل", "bullCase"],
+                ["Entry Plan / خطة الدخول", "entryPlan"],
+                ["Review Trigger / محفز المراجعة", "exitTrigger"],
+                ["Notes / ملاحظات القرار", "notes"],
+                ["Positive Catalysts / المحفزات الإيجابية", "positiveCatalysts"],
+                ["Negative Catalysts / نقاط الضعف", "negativeCatalysts"],
+                ["Upcoming Earnings / فترة التقرير", "upcomingEarnings"],
+                ["Macro Risks / المخاطر الإضافية", "macroRisks"],
+                ["AI Trends", "aiTrends"],
+                ["Sources / المصادر", "industryNews"]
+              ].map(([label, key]) => (
+                <Field label={label} key={key}>
+                  <textarea rows={4} value={(draft[key as keyof Stock] as string) || ""} onChange={(event) => setField(key as keyof Stock, event.target.value as never)} />
+                </Field>
+              ))}
+            </div>
+          </FormSection>
         </div>
 
-        <div className="grid gap-4 px-5 pb-5 md:grid-cols-2">
-          {scoreLabels.map(([key, label]) => (
-            <Field label={label} key={key}>
-              <input min="0" max="100" type="range" value={draft.scores[key]} onChange={(event) => setScore(key, Number(event.target.value))} />
-            </Field>
-          ))}
-        </div>
-
-        <div className="grid gap-4 px-5 pb-5 md:grid-cols-2">
-          {[
-            ["Investment Thesis", "thesis"],
-            ["Why It Can Win", "whyItCanWin"],
-            ["Competitive Advantage", "competitiveAdvantage"],
-            ["Growth Drivers", "growthDrivers"],
-            ["Key Risks", "keyRisks"],
-            ["Conservative Case", "bearCase"],
-            ["Very Optimistic Case", "bullCase"],
-            ["Entry Plan", "entryPlan"],
-            ["Review Trigger", "exitTrigger"],
-            ["Notes", "notes"],
-            ["Positive Catalysts", "positiveCatalysts"],
-            ["Negative Catalysts", "negativeCatalysts"],
-            ["Upcoming Earnings", "upcomingEarnings"],
-            ["Macro Risks", "macroRisks"],
-            ["AI Trends", "aiTrends"],
-            ["Industry News", "industryNews"]
-          ].map(([label, key]) => (
-            <Field label={label} key={key}>
-              <textarea rows={4} value={draft[key as keyof Stock] as string} onChange={(event) => setField(key as keyof Stock, event.target.value as never)} />
-            </Field>
-          ))}
-        </div>
-
-        <div className="sticky bottom-0 flex justify-end gap-3 border-t border-white/10 bg-[#0d1422]/95 p-5 backdrop-blur">
-          <button className="secondary-button" type="button" onClick={onCancel}>Cancel</button>
-          <button className="primary-button" type="submit"><CheckCircle2 size={18} /> Save</button>
+        <div className="sticky bottom-0 flex justify-end gap-3 border-t border-white/10 bg-[#0d1422]/95 p-5 backdrop-blur" dir="rtl">
+          <button className="secondary-button" type="button" onClick={onCancel}>إلغاء</button>
+          <button className="primary-button" type="submit"><CheckCircle2 size={18} /> حفظ السهم</button>
         </div>
       </form>
     </div>
+  );
+}
+
+function FormSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <section className="form-section" dir="rtl">
+      <div className="form-section-heading">
+        <h3>{title}</h3>
+        <p>{description}</p>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -1222,6 +1401,59 @@ function computeDecision(stock: Stock): Decision {
   if (margin >= 10) return "Watch";
   if (margin >= 0) return "Hold";
   return stock.owned ? "Trim" : "Avoid";
+}
+
+function decisionForStock(stock: Stock): Decision {
+  return stock.externalAnalysis?.latestReportId ? stock.decision : computeDecision(stock);
+}
+
+function mappedFieldCount(stock: Stock) {
+  const values: unknown[] = [
+    stock.ticker,
+    stock.companyName,
+    stock.sector,
+    stock.industry,
+    stock.lastPrice,
+    stock.morningstarFairValue,
+    stock.bearPrice,
+    stock.neutralPrice,
+    stock.bullishPrice,
+    stock.decision,
+    stock.risk,
+    stock.conviction,
+    stock.businessSummary,
+    stock.businessModel,
+    stock.companyActivities,
+    stock.companyCustomers,
+    stock.thesis,
+    stock.whyItCanWin,
+    stock.competitiveAdvantage,
+    stock.growthDrivers,
+    stock.keyRisks,
+    stock.bearCase,
+    stock.bullCase,
+    stock.entryPlan,
+    stock.exitTrigger,
+    stock.positiveCatalysts,
+    stock.negativeCatalysts,
+    stock.upcomingEarnings,
+    stock.industryNews,
+    ...Object.values(stock.scores)
+  ];
+  return values.filter((value) => typeof value === "number" ? Number.isFinite(value) && value !== 0 : Boolean(String(value || "").trim())).length;
+}
+
+function formatScore(value: unknown) {
+  if (!Number.isFinite(value)) return "—";
+  return `${Math.round(Number(value) * 10)}/100`;
+}
+
+function formatImportedMoney(value: unknown) {
+  return Number.isFinite(value) ? formatCurrency(Number(value)) : "—";
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error && error.message.trim() ? error.message : "حدث خطأ غير متوقع.";
 }
 
 function safetyClass(margin: number) {

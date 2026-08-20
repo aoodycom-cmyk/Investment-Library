@@ -55,6 +55,10 @@ export interface Stock {
   starRating: number;
   scores: InvestmentScores;
   thesis: string;
+  businessSummary?: string;
+  businessModel?: string;
+  companyActivities?: string;
+  companyCustomers?: string;
   whyItCanWin: string;
   competitiveAdvantage: string;
   growthDrivers: string;

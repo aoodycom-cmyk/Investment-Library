@@ -167,6 +167,8 @@ function applyExternalReportToStock(
     ...stock,
     ticker,
     companyName: text(report.company?.name) || stock.companyName,
+    sector: text(report.company?.sector) || stock.sector,
+    industry: text(report.company?.industry) || stock.industry,
     lastPrice: numberOr(stock.lastPrice, report.fairValueSummary?.currentPrice),
     priceUpdatedAt: report.analysisDate || stock.priceUpdatedAt,
     morningstarFairValue: numberOr(stock.morningstarFairValue, report.fairValueSummary?.fairValueBase),
@@ -178,8 +180,12 @@ function applyExternalReportToStock(
     conviction: mapExternalConviction(report.decision?.confidence),
     risk: mapExternalRisk(report.scores?.risk),
     thesis: text(report.thesis?.shortSummary || report.thesis?.fullSummary) || stock.thesis,
+    businessSummary: text(report.companyProfile?.summary) || stock.businessSummary || "",
+    businessModel: text(report.companyProfile?.businessModel) || stock.businessModel || "",
+    companyActivities: companyActivitiesText(report.companyProfile?.activities) || stock.companyActivities || "",
+    companyCustomers: text(report.companyProfile?.customers) || stock.companyCustomers || "",
     whyItCanWin: joinItems(report.quality?.strengths, ["title", "explanation"]) || stock.whyItCanWin,
-    competitiveAdvantage: text(report.moat?.summary || report.quality?.competitiveAdvantage) || stock.competitiveAdvantage,
+    competitiveAdvantage: text(report.moat?.summary || report.quality?.moat || report.quality?.competitiveAdvantage) || stock.competitiveAdvantage,
     growthDrivers: joinItems(report.companyProfile?.mainGrowthDrivers, ["title", "description"]) || stock.growthDrivers,
     keyRisks: joinItems(report.risks, ["title", "explanation"]) || stock.keyRisks,
     bearCase: scenarioText(report.scenarios?.conservative || report.scenarios?.bear) || stock.bearCase,
@@ -187,6 +193,8 @@ function applyExternalReportToStock(
     notes: text(report.decision?.rationale?.join?.("\n") || report.decision?.reasoning || report.summary) || stock.notes,
     positiveCatalysts: joinItems(report.catalysts, ["title", "explanation"], "positive") || stock.positiveCatalysts,
     negativeCatalysts: joinItems(report.quality?.weaknesses, ["title", "explanation"]) || stock.negativeCatalysts,
+    entryPlan: joinItems(report.decision?.upgradeTriggers, ["title", "explanation"]) || stock.entryPlan,
+    exitTrigger: joinItems(report.decision?.downgradeTriggers, ["title", "explanation"]) || stock.exitTrigger,
     upcomingEarnings: text(report.reportPeriod) || stock.upcomingEarnings,
     macroRisks: joinItems(report.risks, ["macroRisk", "monitoringIndicator"]) || stock.macroRisks,
     industryNews: joinItems(report.sources, ["title", "sourceName", "url"]) || stock.industryNews,
@@ -277,7 +285,22 @@ function joinItems(items: unknown, keys: string[], filterType?: string) {
   if (!Array.isArray(items)) return "";
   return items
     .filter((item: any) => !filterType || item?.type === filterType || item?.impact === filterType)
-    .map((item: any) => keys.map((key) => item?.[key]).filter(Boolean).join(" - "))
+    .map((item: any) => typeof item === "string" ? item.trim() : keys.map((key) => item?.[key]).filter(Boolean).join(" - "))
+    .filter(Boolean)
+    .join("\n");
+}
+
+function companyActivitiesText(items: unknown) {
+  if (!Array.isArray(items)) return "";
+  return items
+    .map((item: any) => {
+      if (typeof item === "string") return item.trim();
+      if (!item || typeof item !== "object") return "";
+      const name = text(item.arabicName || item.name);
+      const englishName = item.arabicName && item.name ? ` (${item.name})` : "";
+      const description = text(item.description);
+      return [name ? `${name}${englishName}` : "", description].filter(Boolean).join(" — ");
+    })
     .filter(Boolean)
     .join("\n");
 }
